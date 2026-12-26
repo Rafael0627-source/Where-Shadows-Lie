@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#070b14">
+<link rel="apple-touch-icon" href="icone-192.png">
+<title>Clareira Nebulosa</title>
+<meta name="claude:search" content="RPG de batalha por turnos em pixel art, vista lateral. Três heróis enfrentam uma bruxa chefe numa floresta enevoada, escolhendo atacar, usar golpe especial ou defender.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cabin:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{margin:0;background:#070b14;color:#e6edf5;font:500 15px/1.3 Cabin,"Trebuchet MS",sans-serif}
+main{max-width:1100px;margin:auto;padding:6px}
+.tela{position:relative}
+canvas{width:100%;display:block;cursor:pointer}
+p{margin:8px 0;text-align:center}
+#bt{position:absolute;right:2%;bottom:3%;display:flex;flex-direction:column;gap:4px;width:clamp(130px,26%,250px)}
+button{font:700 clamp(12px,1.8vw,18px) Cabin,sans-serif;text-align:left;color:#e6edf5;background:linear-gradient(90deg,#0b1222ee,#0b122299);border:1px solid #9fb4cc88;padding:clamp(5px,1vw,11px) 12px;cursor:pointer}
+button::before{content:"◆ ";font-size:.7em;color:#8fa8c4}
+button:hover,button:focus-visible{border-color:#ffe2a0;color:#ffe2a0;outline:0}
+button:disabled{opacity:.45}
+@media (orientation:landscape) and (max-height:600px){
+:root{padding:0}
+html,body{height:100%;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+main{padding:0;margin:0;max-width:none;position:relative;width:min(calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)),calc(100vh * 16 / 9));width:min(calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)),calc(100dvh * 16 / 9))}
+main>p{position:absolute;left:8px;bottom:6px;max-width:55%;margin:0;padding:3px 8px;font-size:12px;text-align:left;background:#0b1222cc;pointer-events:none}
+main>p:empty{display:none}
+#bt{width:clamp(150px,27%,230px);gap:6px}
+button{min-height:42px;font-size:15px;padding:6px 10px}
+}
+@media (orientation:portrait) and (max-width:600px){
+main::after{content:"Vire o celular para jogar em tela cheia ⟳";display:block;text-align:center;color:#ffe2a0;padding:12px}
+button{min-height:44px;font-size:14px}
+#bt{position:static;width:auto;margin-top:6px}
+}
+</style>
+</head>
+<body>
+<main>
+<div class="tela"><canvas id="c" width="1280" height="720" aria-label="Campo de batalha"></canvas><div id="bt"></div></div>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script src="config.js"></script>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x|0,y|0,w,h)};
+function E(cx,cy,rx,ry,c){for(let y=-ry;y<=ry;y++){const w=Math.round(rx*Math.sqrt(1-(y/(ry+.5))**2));R(cx-w,cy+y,w*2+1,1,c)}}
+const SRC={"ast": "ast.webp", "tha": "tha.webp", "vul": "vul.webp", "bg": "cenario.jpg", "boss": "boss.webp"},IMG={};for(const k in SRC){IMG[k]=new Image();IMG[k].src=SRC[k]}
+function figura(x,y,u,t){const H0=u.alt||64;E(x,y,H0*.32|0,H0/16|0,'#0006');const i=IMG[u.img];if(!i.width)return;const s=Math.sin(t/480+u.x),al=H0*(1+.018*s),w=i.width*H0/i.height*(1-.008*s);g.drawImage(i,x-w/2,y-al+2,w,al)}
+const H=(nome,x,y,hp,atk,img,esp,tipo,cor)=>({nome,x,y,hp,max:hp,atk,img,esp,tipo,cor,h:1,carga:1});
+const M=(nome,x,y,hp,atk,img)=>({nome,x,y,hp,max:hp,atk,img,h:0});
+let U,fila,at,modo,fim,anim,nums,jogo=0;
+function novo(){jogo++;U=[H('Asterion',232,116,60,10,'ast','Bênção da coruja','cura','#7fd8ff'),H('Thalassor',206,164,75,14,'tha','Âncora abissal','forte','#ff9a3c'),H('Vulto',282,148,55,11,'vul','Fumaça sombria','area','#b77bff'),
+ {...M('Bruxa das Garras',78,170,230,14,'boss'),alt:132,vez:0}];
+ turnos=0;fila=[];fx=[];at=null;fim=false;anim=null;nums=[];proximo()}
+const vivos=h=>U.filter(u=>u.h==h&&u.hp>0);
+const msg=t=>$('msg').textContent=t;
+let turnos=0;
+async function salvar(n){if(!window.SUPABASE_URL||SUPABASE_URL.includes('COLE'))return;const nome=(prompt('Vitória! Seu nome para o registro:')||'').trim().slice(0,20);if(!nome)return;
+ try{const r=await fetch(SUPABASE_URL+'/rest/v1/vitorias',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({nome,turnos:n})});msg(r.ok?'Vitória salva!':'Não foi possível salvar (erro '+r.status+').')}catch(e){msg('Sem conexão: vitória não salva.')}}
+function proximo(ant=''){if(!vivos(0).length||!vivos(1).length){fim=true;at=null;msg(ant+(vivos(1).length?' Vitória!':' Os heróis caíram.'));if(!vivos(0).length){const n=turnos;setTimeout(()=>salvar(n),300)}return botoes()}
+ if(!fila.length)fila=[0,3,1,3,2].map(i=>U[i]);
+ at=fila.shift();if(at.hp<=0)return proximo(ant);if(at.h)turnos++;at.def=false;modo=null;
+ if(at.h){msg(ant+' Vez de '+at.nome+'.');botoes()}
+ else{msg(ant);botoes();const j=jogo;setTimeout(()=>{if(j!=jogo)return;const hs=vivos(1),a=hs[Math.random()*hs.length|0];if(++at.vez%3)return golpe(at,a,at.atk);golpe(at,a,9,'Teia de garras')},800)}}
+function dano(a,v){a.hp=Math.max(0,a.hp-v);nums.push({x:a.x,y:a.y-(a.alt||40),t:'-'+v,n:performance.now(),c:'#b51f2e'})}
+let fx=[],treme=0;
+function faisca(x,y,c,n=22){for(let i=0;i<n;i++){const r=Math.random()*6.3,v=.02+Math.random()*.07;fx.push({x,y,vx:Math.cos(r)*v,vy:Math.sin(r)*v-.03,c,n:performance.now()})}}
+function golpe(a,alvo,v,texto){const j=jogo,area=texto&&(a.tipo=='area'||!a.h),alvos=area?vivos(1-a.h):[alvo];anim={u:a,alvo,n:performance.now(),longe:area};botoes(true);
+ setTimeout(()=>{if(j!=jogo)return;for(const m of alvos){const d=m.def?Math.ceil(v/2):v;dano(m,d);faisca(m.x,m.y-(m.alt||60)*.4,a.cor||'#ff5a5a');fx.push({corte:1,x:m.x,y:m.y-(m.alt||60)*.4,c:a.cor||'#fff',n:performance.now()})}treme=performance.now()+(texto?350:150)},300);
+ setTimeout(()=>{if(j!=jogo)return;anim=null;proximo(`${a.nome}${texto?' usou '+texto:''}: ${v} de dano em ${area?(a.h?alvo.nome:'todos os heróis'):alvo.nome+(alvo.hp?'':', derrotado')}.`)},800)}
+function agir(m){if(m=='def'){at.def=true;return proximo(at.nome+' está defendendo.')}
+ if(m=='esp'&&at.tipo=='cura'){at.carga=0;for(const h of vivos(1)){h.hp=Math.min(h.max,h.hp+22);faisca(h.x,h.y-30,at.cor);nums.push({x:h.x,y:h.y-50,t:'+22',n:performance.now(),c:'#14663a'})}return proximo(at.nome+' curou o grupo.')}
+ if(m=='esp'&&at.tipo=='area'){at.carga=0;return golpe(at,vivos(0)[0],13,at.esp)}
+ const e=m=='esp';if(e)at.carga=0;golpe(at,U[3],e?at.atk*2+4:at.atk,e?at.esp:'')}
+function escolher(a){if(!modo||!at||!at.h||anim)return;const e=modo=='esp';if(e)at.carga=0;modo=null;golpe(at,a,e?at.atk*2+4:at.atk,e?at.esp:'')}
+function botoes(trava){const b=$('bt');b.innerHTML='';const add=(t,f,off,on)=>{const e=document.createElement('button');e.textContent=t;e.onclick=f;e.disabled=!!off;if(on)e.className='on';b.appendChild(e)};
+ if(fim)return add('Jogar de novo',novo);if(!at||!at.h||trava)return;
+ add('Atacar',()=>agir('atk'));add(at.carga?at.esp:'Especial usado',()=>agir('esp'),!at.carga);add('Defender',()=>agir('def'))}
+cv.onclick=e=>{const r=cv.getBoundingClientRect();if(at&&at.h&&!anim&&!fim&&(e.clientX-r.left)*320/r.width<140)agir('atk')};
+let cam={x:160,y:90,z:1};
+const F='Cabin,"Trebuchet MS",sans-serif';
+function txt(s,x,y,tam,c='#eef3f8',al='left'){g.font='500 '+tam+'px '+F;g.textAlign=al;g.fillStyle='#000a';g.fillText(s,x+.5,y+.5);g.fillStyle=c;g.fillText(s,x,y)}
+function losango(u,x,y,r,cor){const im=IMG[u.img],d=()=>{g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath()};
+ d();g.fillStyle='#0b1222';g.fill();if(im.width){const b=!u.h,s=im.height*(b?.4:.34);g.save();d();g.clip();g.drawImage(im,im.width*(b?.63:.55)-s/2,im.height*(b?.07:.03),s,s,x-r,y-r,r*2,r*2);g.restore()}
+ d();g.strokeStyle=cor;g.lineWidth=.8;g.stroke()}
+function barra(x,y,w,u){R(x,y,w,2,'#000b');R(x,y,Math.ceil(w*u.hp/u.max),2,!u.h?'#b8485a':u.hp/u.max>.35?'#6fae6a':'#d0654a')}
+function hud(){const s=g.createLinearGradient(0,0,0,60);s.addColorStop(0,'#030712cc');s.addColorStop(1,'#03071200');g.fillStyle=s;g.fillRect(0,0,320,60);
+ const B=U[3];losango(B,17,17,13,'#c9d6e6');txt(B.nome,33,12,8);txt('HP  '+B.hp+' / '+B.max,33,21,7);barra(33,23,78,B);
+ U.filter(u=>u.h).forEach((u,i)=>{const y=10+i*18;txt(u.nome,314,y,8,u==at?'#ffe2a0':'#eef3f8','right');txt('HP '+u.hp+' / '+u.max,314,y+8,6,'#c5d2e0','right');barra(250,y+9.5,64,u)});
+ if(fim||!at)return;const ordem=[at,...fila,...[0,1,3,2].map(i=>U[i])].filter(u=>u.hp>0).slice(0,4);
+ R(128,15,80,.5,'#9fb4cc88');ordem.forEach((u,i)=>losango(u,138+i*20,15,i?6:9,i?'#8fa8c4':'#ffe2a0'));txt('Próximos turnos',168,31,5,'#9fb4cc','center')}
+function desenhar(t){const foco=at&&at.h&&!anim&&!fim,z=foco?1.3:1,ax=foco?at.x-20:160,ay=foco?at.y-35:90;
+ cam.z+=(z-cam.z)*.08;const mx=160/cam.z,my=90/cam.z;cam.x+=(Math.max(mx,Math.min(320-mx,ax))-cam.x)*.08;cam.y+=(Math.max(my,Math.min(180-my,ay))-cam.y)*.08;
+ cam.x=Math.max(mx,Math.min(320-mx,cam.x));cam.y=Math.max(my,Math.min(180-my,cam.y));
+ g.setTransform(4,0,0,4,0,0);g.imageSmoothingQuality='high';g.translate(160,90);g.scale(cam.z,cam.z);g.translate(-cam.x,-cam.y);if(t<treme)g.translate(Math.random()*4-2,Math.random()*4-2);if(IMG.bg.width)g.drawImage(IMG.bg,0,0,320,180);
+ for(const u of [...U].sort((a,b)=>a.y-b.y)){if(u.hp<=0)continue;let x=u.x,y=u.y;
+  if(anim&&anim.u==u){const k=Math.sin(Math.min(1,(t-anim.n)/700)*Math.PI);if(anim.longe)y-=12*k;else{x+=(anim.alvo.x+(u.h?55:-60)-u.x)*k;y+=(anim.alvo.y-u.y)*k-Math.sin(k*Math.PI)*8}}
+  if(u==at)E(u.x,u.y,u.h?22:44,6,'#ffe2a055');figura(x,y,u,t);if(u.def)E(x-18,y-24,3,18,'#bfe9ffaa')}
+ fx=fx.filter(p=>t-p.n<(p.corte?260:700));for(const p of fx){const d=t-p.n;if(p.corte){g.strokeStyle=p.c;g.lineWidth=4*(1-d/260)+1;g.beginPath();g.arc(p.x,p.y,20,-2.2+d/120,-.2+d/90);g.stroke()}else R(p.x+p.vx*d,p.y+p.vy*d+d*d/12000,2,2,p.c)}
+ nums=nums.filter(n=>t-n.n<900);for(const n of nums)txt(n.t,n.x,n.y-(t-n.n)/45,13,n.c=='#14663a'?'#9df0a8':'#ffd0c0','center');
+ g.setTransform(4,0,0,4,0,0);hud();requestAnimationFrame(desenhar)}
+novo();requestAnimationFrame(desenhar);
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
